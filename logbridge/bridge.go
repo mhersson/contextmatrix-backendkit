@@ -194,8 +194,8 @@ func (b *Bridge) mapEvent(kind string, data map[string]any) (entry protocol.LogE
 		outputTokens := int64Field(data, "completion_tokens")
 		cacheReadTokens := int64Field(data, "cache_read_tokens")
 		cacheCreateTokens := int64Field(data, "cache_creation_tokens")
-		// The wire promises a non-negative cost; 0 means the gateway reported
-		// none, so the consumer prices the call itself.
+		// The wire promises a non-negative cost; 0 means none was sent or it was
+		// invalid. A consumer may price a metered call itself, never a subscription one.
 		costUSD := positiveFloatField(data, "cost_usd")
 
 		usage := &protocol.LogTokenUsage{
@@ -206,11 +206,9 @@ func (b *Bridge) mapEvent(kind string, data map[string]any) (entry protocol.LogE
 			CostUSD:           costUSD,
 		}
 
-		// A subscription frame never carries cost, even if a producer sent one:
-		// CM would record it as billed spend instead of an API-equivalent estimate.
+		// A subscription cost is the vendor's API-equivalent figure, passed through.
 		if strField(data, "cost_basis") == protocol.CostBasisSubscription {
 			usage.CostBasis = protocol.CostBasisSubscription
-			usage.CostUSD = 0
 			usage.Subscription = subscriptionField(data)
 		}
 
