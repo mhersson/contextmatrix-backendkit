@@ -261,7 +261,7 @@ func sharedRows() []mapRow {
 			},
 		},
 		{
-			name: "usage → subscription basis and windows are carried, cost is forced to 0",
+			name: "usage → subscription basis, windows and cost are carried",
 			line: makeEvent("usage", map[string]any{
 				"prompt_tokens": float64(4), "completion_tokens": float64(125),
 				"cache_read_tokens": float64(3844), "cache_creation_tokens": float64(3977),
@@ -279,12 +279,42 @@ func sharedRows() []mapRow {
 			wantType: "usage", wantModel: "claude-sonnet-5-5", wantAwaiting: 0,
 			wantUsage: &protocol.LogTokenUsage{
 				InputTokens: 4, OutputTokens: 125, CacheReadTokens: 3844, CacheCreateTokens: 3977,
+				CostUSD:   0.0175,
 				CostBasis: protocol.CostBasisSubscription,
 				Subscription: []protocol.SubscriptionUsage{ // sorted by window
 					{Window: "five_hour", Utilization: 0.5, ResetsAt: time.Date(2026, 11, 11, 17, 0, 0, 0, time.UTC)},
 					{Window: "seven_day", Utilization: 0.13, Status: "allowed", ResetsAt: time.Date(2026, 11, 18, 7, 0, 0, 0, time.UTC)},
 				},
 			},
+		},
+		{
+			name: "usage → a zero-token subscription frame with a cost is published",
+			line: makeEvent("usage", map[string]any{
+				"prompt_tokens": float64(0), "completion_tokens": float64(0),
+				"cache_read_tokens": float64(0), "cache_creation_tokens": float64(0),
+				"cost_usd": float64(0.42), "model": "claude-sonnet-5-5",
+				"cost_basis": "subscription",
+			}),
+			wantType: "usage", wantModel: "claude-sonnet-5-5", wantAwaiting: 0,
+			wantUsage: &protocol.LogTokenUsage{CostUSD: 0.42, CostBasis: protocol.CostBasisSubscription},
+		},
+		{
+			name: "usage → a subscription frame with a negative cost carries 0",
+			line: makeEvent("usage", map[string]any{
+				"prompt_tokens": float64(1), "cost_usd": float64(-0.5), "model": "m",
+				"cost_basis": "subscription",
+			}),
+			wantType: "usage", wantModel: "m", wantAwaiting: 0,
+			wantUsage: &protocol.LogTokenUsage{InputTokens: 1, CostBasis: protocol.CostBasisSubscription},
+		},
+		{
+			name: "usage → a subscription frame with a non-numeric cost carries 0",
+			line: makeEvent("usage", map[string]any{
+				"prompt_tokens": float64(1), "cost_usd": "0.5", "model": "m",
+				"cost_basis": "subscription",
+			}),
+			wantType: "usage", wantModel: "m", wantAwaiting: 0,
+			wantUsage: &protocol.LogTokenUsage{InputTokens: 1, CostBasis: protocol.CostBasisSubscription},
 		},
 		{
 			name: "usage → unknown cost_basis and a subscription array on a metered event are ignored",
